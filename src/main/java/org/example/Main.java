@@ -1,36 +1,41 @@
 package org.example;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import org.example.db.SchemaService;
+import org.example.net.ClientHandler;
+
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class Main {
 
-    public static void main(String[] args) {
-        try (ServerSocket serverSocket = new ServerSocket(11984)) {
+    private static final int PORT = 11984;
+    private static final int THREADS = 8; // можно менять
 
-            System.out.println("Server started on port 11984");
+    public static void main(String[] args) throws Exception {
+
+        SchemaService.init();
+
+        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+
+        try (ServerSocket server = new ServerSocket(PORT)) {
+            System.out.println("Server started on port " + PORT);
 
             while (true) {
-                Socket client = serverSocket.accept(); // ждём клиента
-                System.out.println("Client connected: " + client.getInetAddress());
+                Socket client = server.accept();
 
-                BufferedReader in = new BufferedReader(
-                        new InputStreamReader(client.getInputStream())
-                );
-
-                String line;
-                while ((line = in.readLine()) != null) {
-                    System.out.println(line);
-                }
-
-                client.close();
-                System.out.println("");
+                pool.submit(() -> {
+                    try {
+                        ClientHandler.handle(client);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                        try {
+                            client.close();
+                        } catch (Exception ignored) {}
+                    }
+                });
             }
-
-        } catch (Exception e) {
-            e.printStackTrace();
         }
     }
 }
